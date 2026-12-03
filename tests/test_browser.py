@@ -68,6 +68,15 @@ class PageTests(unittest.TestCase):
         self.page.set_content('<table><tr><th>123</th><td><button>Extend contract</button></td></tr></table>')
         self.assertEqual(control(contract_row(self.page, '123'), 'Extend contract').count(), 1)
 
+    def test_contract_term_active_and_shutdown(self):
+        self.page.set_content('<table><tr><td>Contract term:</td><td>Your contract will end on 2027-01-03.</td></tr></table>')
+        self.assertEqual(str(expiry(self.page)), '2027-01-03')
+        self.page.set_content('<table><tr><td>Contract term:</td><td>Your contract is currently in shutdown phase.</td></tr></table>')
+        self.assertIsNone(expiry(self.page))
+        self.page.set_content('<table><tr><td>Contract term:</td><td>Unknown status</td></tr></table>')
+        with self.assertRaises(StopRenewal):
+            expiry(self.page)
+
     def test_server_tab_loaded_after_contract_navigation(self):
         self.page.set_content('''<div id="tabs"></div><table id="contracts" style="display:none">
         <tr><td>123</td><td><button>Extend contract</button></td></tr></table>

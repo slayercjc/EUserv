@@ -98,20 +98,19 @@ def parse_date(text):
 
 def expiry(page):
     labels = re.compile(r'^(?:Contract end|Contract end date|End of contract|Contract expires|Contract expiration|Current contract end)\s*:?$', re.I)
-    cells = page.get_by_role('cell').filter(has_text=labels).filter(visible=True)
-    if cells.count() != 1:
-        for row in page.locator('tr').all():
-            parts = row.locator(':scope > td, :scope > th')
-            if parts.count() < 2:
-                continue
-            label = parts.first.inner_text().strip()
-            if len(label) < 70 and re.match(r'^(Contract|Running|End of|Current|Minimum)', label, re.I):
-                dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\.\d{2}\.\d{4}\b', row.inner_text())
-                report('日期字段诊断：' + label + ' 日期=' + ','.join(dates))
-    cell = unique(cells, '合同结束日期字段')
-    row = cell.locator('xpath=ancestor::tr[1]')
-    return parse_date(row.inner_text())
-
+    cells = page.locator('td,th').filter(has_text=labels)
+    if cells.count() == 1:
+        return parse_date(cells.locator('xpath=ancestor::tr[1]').inner_text())
+    terms = page.locator('tr').filter(has_text=re.compile(r'Contract term\s*:', re.I))
+    texts = [row.inner_text() for row in terms.all()]
+    if texts:
+        text = min(texts, key=len)
+        dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\.\d{2}\.\d{4}\b', text)
+        if len(dates) == 1:
+            return parse_date(dates[0])
+        if not dates and re.search(r'(?:currently|contract).*shutdown phase', text, re.I):
+            return None
+    raise StopRenewal('无法从 Contract term 确认当前到期日或 shutdown 状态。')
 
 def run():
     from playwright.sync_api import sync_playwright, TimeoutError as BrowserTimeout
@@ -210,8 +209,15 @@ def run():
             offer = offer_container(page)
             # Read current actual contract end; the modal only shows a proposed new date.
             before = expiry(page)
+            proposed = re.search(r'Running time likely from\s+(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})', offer.inner_text())
+            if not proposed:
+                raise StopRenewal('无法确认免费续期预期的新结束日期。')
+            expected_end = parse_date(proposed[2])
+            if expected_end <= date.today():
+                raise StopRenewal('续期预期结束日期不是未来日期。')
             if dry_run:
-                report(f'检查通过：找到指定免费原套餐，当前合同结束日期 {before}。未请求 PIN、未提交续期。')
+                current = str(before) if before else 'shutdown phase'
+                report(f'检查通过：找到指定免费原套餐，当前状态 {current}，预期续期至 {expected_end}。未请求 PIN、未提交续期。')
                 return
             sender = required('EUSERV_PIN_SENDER')
             if not re.fullmatch(r'[^\s@]+@[^\s@]+', sender):
@@ -233,7 +239,7 @@ def run():
                 page.wait_for_timeout(5000)
                 page.reload(wait_until='domcontentloaded')
                 after = expiry(page)
-                if after > before:
+                if after is not None and after >= expected_end and (before is None or after > before):
                     report(f'免费续期已确认：合同结束日期由 {before} 更新为 {after}。')
                     return
             raise StopRenewal('PIN 已提交，但未确认到期日更新。请先人工检查合同，勿立即重复提交。')
@@ -251,6 +257,7 @@ if __name__ == '__main__':
         # Browser/IMAP exceptions can include page contents, credentials or PINs.
         report(f'失败：{type(exc).__name__}。连接或页面结构异常；未确认续期成功。')
         sys.exit(1)
+
 
 
 
