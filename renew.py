@@ -40,11 +40,18 @@ def login_controls(page):
 
 def contract_row(page, contract):
     server_tab = page.get_by_text('vServer', exact=True).filter(visible=True)
+    tab_clicked = False
     if server_tab.count() == 1:
         server_tab.click()
+        tab_clicked = True
+        report('阶段：已点击 vServer 标签。')
     deadline = time.monotonic() + 15
     pattern = re.compile(r'(?<!\d)' + re.escape(contract) + r'(?!\d)')
     while True:
+        if not tab_clicked and server_tab.count() == 1:
+            server_tab.click()
+            tab_clicked = True
+            report('阶段：已等待并点击 vServer 标签。')
         matches = []
         for row in page.locator('tr:visible').all():
             cells = row.locator(':scope > th, :scope > td')
