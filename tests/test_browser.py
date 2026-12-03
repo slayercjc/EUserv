@@ -63,3 +63,7 @@ class PageTests(unittest.TestCase):
         <td><button>Extend contract</button></td></tr>
         <tr><td>1234</td></tr></table></td></tr></table>''')
         self.assertEqual(control(contract_row(self.page, '123'), 'Extend contract').count(), 1)
+
+    def test_contract_number_in_row_header(self):
+        self.page.set_content('<table><tr><th>123</th><td><button>Extend contract</button></td></tr></table>')
+        self.assertEqual(control(contract_row(self.page, '123'), 'Extend contract').count(), 1)

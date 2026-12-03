@@ -46,7 +46,7 @@ def contract_row(page, contract):
     while True:
         matches = []
         for row in page.locator('tr:visible').all():
-            cells = row.locator(':scope > td')
+            cells = row.locator(':scope > th, :scope > td')
             if cells.count() and cells.first.inner_text().strip() == contract:
                 matches.append(row)
         if len(matches) == 1:
