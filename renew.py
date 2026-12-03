@@ -39,26 +39,21 @@ def login_controls(page):
 
 
 def contract_row(page, contract):
-    contract_pattern = re.compile(r'(?<!\d)' + re.escape(contract) + r'(?!\d)')
-    matching = page.locator('tr').filter(has_text=contract_pattern)
-    row = matching.filter(has_not=matching).filter(visible=True)
     server_tab = page.get_by_text('vServer', exact=True).filter(visible=True)
-    if row.count() == 0 and server_tab.count() == 1:
+    if server_tab.count() == 1:
         server_tab.click()
-    from playwright.sync_api import TimeoutError as BrowserTimeout
-    try:
-        row.first.wait_for(state='visible', timeout=15000)
-    except BrowserTimeout:
-        pass
-    if row.count() != 1:
-        # Structure-only diagnostics: no account identifiers, server names or addresses.
-        free_rows = page.locator('tr:visible').filter(has_text='VS2-free').filter(has_not=page.locator('tr'))
-        report('合同结构计数：匹配行=' + str(row.count()) + '，可见免费套餐行=' + str(free_rows.count()))
-        for candidate in free_rows.all():
-            cells = candidate.locator(':scope > td')
-            report('免费套餐行结构：单元格=' + str(cells.count()) + '，合同号出现位置=' +
-                   str([i for i, c in enumerate(cells.all()) if contract_pattern.search(c.inner_text())]))
-    return unique(row, '指定合同列表行')
+    deadline = time.monotonic() + 15
+    while True:
+        matches = []
+        for row in page.locator('tr:visible').all():
+            cells = row.locator(':scope > td')
+            if cells.count() and cells.first.inner_text().strip() == contract:
+                matches.append(row)
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1 or time.monotonic() >= deadline:
+            raise StopRenewal('无法唯一匹配可见合同号；请核对 EUSERV_CONTRACT_ID 与网站合同号。')
+        page.wait_for_timeout(500)
 
 def offer_container(page):
     # Choose the nearest container holding exactly one radio and the free offer.
@@ -104,6 +99,7 @@ def run():
     contract = required('EUSERV_CONTRACT_ID')
     if not contract.isdigit():
         raise StopRenewal('合同号必须是数字。')
+    report('合同配置核对：' + ('与用户截图 443346 一致。' if contract == '443346' else '与用户截图 443346 不一致，请核对 Secret。'))
     dry_run = os.environ.get('DRY_RUN', 'true').lower() == 'true'
     if dry_run:
         report('阶段：验证 Gmail 只读连接。')
@@ -230,5 +226,6 @@ if __name__ == '__main__':
         # Browser/IMAP exceptions can include page contents, credentials or PINs.
         report(f'失败：{type(exc).__name__}。连接或页面结构异常；未确认续期成功。')
         sys.exit(1)
+
 
 
