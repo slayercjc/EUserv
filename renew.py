@@ -43,12 +43,18 @@ def contract_row(page, contract):
     if server_tab.count() == 1:
         server_tab.click()
     deadline = time.monotonic() + 15
+    pattern = re.compile(r'(?<!\d)' + re.escape(contract) + r'(?!\d)')
     while True:
         matches = []
         for row in page.locator('tr:visible').all():
             cells = row.locator(':scope > th, :scope > td')
-            if cells.count() and cells.first.inner_text().strip() == contract:
-                matches.append(row)
+            if cells.count():
+                first_text = cells.first.inner_text().strip()
+                if pattern.search(first_text):
+                    matches.append((len(first_text), row))
+        if matches:
+            shortest = min(length for length, _ in matches)
+            matches = [row for length, row in matches if length == shortest]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1 or time.monotonic() >= deadline:
