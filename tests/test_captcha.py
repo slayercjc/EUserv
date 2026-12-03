@@ -1,9 +1,14 @@
 import unittest
-from captcha_solver import arithmetic_answer, captcha_answer
+from captcha_solver import arithmetic_answer, captcha_answer, consensus_answer
 from renewal_core import StopRenewal
 
 
 class ArithmeticTests(unittest.TestCase):
+    def test_consensus_requires_repeated_unique_winner(self):
+        self.assertEqual(consensus_answer(['abc', 'Abc123', 'Abc123', 'Def456']), 'Abc123')
+        for results in ([], ['Abc123'], ['Abc123', 'Abc123', 'Def456', 'Def456']):
+            with self.assertRaises(StopRenewal):
+                consensus_answer(results)
     def test_six_character_challenge_preserves_case(self):
         self.assertEqual(captcha_answer('AbX2yK'), 'AbX2yK')
         self.assertEqual(captcha_answer('123456'), '123456')

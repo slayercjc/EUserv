@@ -3,6 +3,7 @@ import re
 import os
 import io
 from pathlib import Path
+from collections import Counter
 from renewal_core import StopRenewal, report
 
 
@@ -11,6 +12,19 @@ def captcha_answer(text):
     if re.fullmatch(r'[A-Za-z0-9]{6}', value):
         return value
     return arithmetic_answer(value)
+
+
+def consensus_answer(results):
+    counts = Counter()
+    for result in results:
+        try:
+            counts[captcha_answer(result)] += 1
+        except StopRenewal:
+            pass
+    ranked = counts.most_common()
+    if not ranked or ranked[0][1] < 2 or (len(ranked) > 1 and ranked[0][1] == ranked[1][1]):
+        raise StopRenewal('字符验证码 OCR 未形成一致答案；未提交。')
+    return ranked[0][0]
 
 
 def arithmetic_answer(text):
@@ -46,22 +60,20 @@ def solve_login_captcha(page):
     report('阶段：已识别验证码图片和输入框，进行离线 OCR。')
     from PIL import Image, ImageFilter
     source = Image.open(io.BytesIO(image_bytes)).convert('L')
-    binary = source.point(lambda pixel: 0 if pixel < 225 else 255)
-    cleaned = binary.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
-    stream = io.BytesIO()
-    cleaned.save(stream, format='PNG')
-    candidates = set()
+    variants = [image_bytes]
+    for threshold in (190, 210, 240):
+        binary = source.point(lambda pixel: 0 if pixel < threshold else 255)
+        cleaned = binary.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+        stream = io.BytesIO()
+        cleaned.save(stream, format='PNG')
+        variants.append(stream.getvalue())
+    candidates = []
     for beta in (False, True):
         ocr = ddddocr.DdddOcr(show_ad=False, beta=beta)
-        for data in (image_bytes, stream.getvalue()):
+        for data in variants:
             result = ocr.classification(data)
-            try:
-                candidates.add(captcha_answer(result))
-            except StopRenewal:
-                pass
-    if len(candidates) != 1:
-        raise StopRenewal('字符验证码 OCR 未得到唯一有效答案（含去噪及双模型尝试）；未提交。')
-    answer = candidates.pop()
+            candidates.append(result)
+    answer = consensus_answer(candidates)
     button = page.locator('input[type="submit"]:visible').or_(page.get_by_role('button', name='Login', exact=True))
     if button.count() != 1:
         raise StopRenewal('无法唯一识别验证码提交按钮；未提交。')
