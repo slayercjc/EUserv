@@ -99,6 +99,15 @@ def parse_date(text):
 def expiry(page):
     labels = re.compile(r'^(?:Contract end|Contract end date|End of contract|Contract expires|Contract expiration|Current contract end)\s*:?$', re.I)
     cells = page.get_by_role('cell').filter(has_text=labels).filter(visible=True)
+    if cells.count() != 1:
+        for row in page.locator('tr').all():
+            parts = row.locator(':scope > td, :scope > th')
+            if parts.count() < 2:
+                continue
+            label = parts.first.inner_text().strip()
+            if len(label) < 70 and re.match(r'^(Contract|Running|End of|Current|Minimum)', label, re.I):
+                dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\.\d{2}\.\d{4}\b', row.inner_text())
+                report('日期字段诊断：' + label + ' 日期=' + ','.join(dates))
     cell = unique(cells, '合同结束日期字段')
     row = cell.locator('xpath=ancestor::tr[1]')
     return parse_date(row.inner_text())

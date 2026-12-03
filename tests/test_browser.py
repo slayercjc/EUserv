@@ -67,3 +67,12 @@ class PageTests(unittest.TestCase):
     def test_contract_number_in_row_header(self):
         self.page.set_content('<table><tr><th>123</th><td><button>Extend contract</button></td></tr></table>')
         self.assertEqual(control(contract_row(self.page, '123'), 'Extend contract').count(), 1)
+
+    def test_server_tab_loaded_after_contract_navigation(self):
+        self.page.set_content('''<div id="tabs"></div><table id="contracts" style="display:none">
+        <tr><td>123</td><td><button>Extend contract</button></td></tr></table>
+        <script>setTimeout(() => {
+        const tab=document.createElement('button'); tab.textContent='vServer';
+        tab.onclick=()=>document.getElementById('contracts').style.display='table';
+        document.getElementById('tabs').appendChild(tab); }, 200);</script>''')
+        self.assertEqual(control(contract_row(self.page, '123'), 'Extend contract').count(), 1)
