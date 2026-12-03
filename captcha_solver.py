@@ -78,5 +78,9 @@ def solve_login_captcha(page):
     if button.count() != 1:
         raise StopRenewal('无法唯一识别验证码提交按钮；未提交。')
     field.fill(answer)
+    for name, secret in (('email', 'EUSERV_USERNAME'), ('password', 'EUSERV_PASSWORD')):
+        credential = page.locator(f'input[name="{name}"]:visible')
+        if credential.count() == 1:
+            credential.fill(os.environ[secret])
     report('阶段：提交一次图形验证码答案。')
-    button.click()
+    button.click(no_wait_after=True)

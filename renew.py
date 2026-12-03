@@ -159,6 +159,9 @@ def run():
                     try:
                         control(page, 'Contracts').wait_for(state='visible')
                     except BrowserTimeout:
+                        current_text = page.locator('body').inner_text()
+                        if re.search(r'captcha.*(?:incorrect|invalid|wrong)|(?:incorrect|invalid|wrong).*captcha', current_text, re.I):
+                            raise StopRenewal('网站明确拒绝图形验证码答案；未执行续期。') from None
                         raise StopRenewal('一次图形验证码识别未完成登录；本次不再重试，未执行续期。') from None
                     report('阶段：图形验证码通过，已登录。')
                 if re.search(r'authenticator app|two.factor|two.step', body, re.I):
