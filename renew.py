@@ -110,6 +110,10 @@ def expiry(page):
             return parse_date(dates[0])
         if not dates and re.search(r'(?:currently|contract).*shutdown phase', text, re.I):
             return None
+    body = page.locator('body').inner_text()
+    snippets = re.findall(r'[^\n]{0,40}(?:shutdown|Contract term|contract ends|contract will end)[^\n]{0,180}', body, re.I)
+    report('期限文案诊断：' + repr(snippets))
+    report('期限结构诊断：匹配行数=' + str(len(texts)))
     raise StopRenewal('无法从 Contract term 确认当前到期日或 shutdown 状态。')
 
 def run():
