@@ -125,7 +125,7 @@ class Mailbox:
 
 def report(message):
     import os
-    print(message)
+    print(message, flush=True)
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary, 'a', encoding='utf-8') as out:
