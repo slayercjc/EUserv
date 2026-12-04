@@ -73,6 +73,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual(str(expiry(self.page)), '2027-01-03')
         self.page.set_content('<table><tr><td>Contract term:</td><td>Your contract is currently in shutdown phase.</td></tr></table>')
         self.assertIsNone(expiry(self.page))
+        self.page.set_content('<table><tr><td>Contract term extension:</td><td>The contract is in shutdown phase.</td></tr></table>')
+        self.assertIsNone(expiry(self.page))
         self.page.set_content('<table><tr><td>Contract term:</td><td>Unknown status</td></tr></table>')
         with self.assertRaises(StopRenewal):
             expiry(self.page)
