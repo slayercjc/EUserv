@@ -2,7 +2,7 @@
 
 GitHub Actions 每天北京时间 **09:23** 检查指定合同。使用同一个浏览器会话完成免费套餐选择、Gmail PIN 验证和合同结束日期回读。调度可能延迟，不能保证准点。
 
-**当前状态：初版脚本，尚未使用真实账户完成端到端验证。** 登录字段已参考公开登录页；登录后页面依据用户截图实现，首次运行可能需要调整元素定位或日期字段。遇到无法识别的页面会失败退出，不会盲点提交。
+**当前状态（2026-12-05）：** 真实账户已验证登录、免费套餐识别、Gmail 新 PIN 读取与提交。最新运行确认合同无需续期，下一次可续期日期为 2026-12-24。已补上 PIN 后的最终确认弹窗，并通过模拟页面测试；补丁尚未在真实到期合同上完成端到端验证。
 
 ## 1. 配置 GitHub Secrets
 
@@ -23,7 +23,7 @@ Gmail 应用密码：先启用两步验证，再到 https://myaccount.google.com
 
 ## 2. 首次检查
 
-进入 **Actions → EUserv free renewal → Run workflow**，保留 `dry_run` 勾选。此模式登录、检查合同和免费套餐，**不会点击套餐 Extend、不会请求 PIN，也不会续期**；暂不验证 Gmail 连接。
+进入 **Actions → EUserv free renewal → Run workflow**，保留 `dry_run` 勾选。此模式验证 Gmail 只读连接、登录并检查合同和免费套餐，**不会点击套餐 Extend、不会请求 PIN，也不会续期**。
 
 如果当前尚未开放续期，页面必须明确给出未来的可续期日期才能判定为无需续期。单纯缺少按钮会报错，以免漏续期被当成成功。
 
@@ -35,14 +35,7 @@ Gmail 应用密码：先启用两步验证，再到 https://myaccount.google.com
 
 只有看到“免费续期已确认”且结束日期确实增加，才算真实续期通过。若显示“PIN 已提交，但未确认到期日更新”，请先检查网站合同，避免重复提交。
 
-随后进入 **Settings → Secrets and variables → Actions → Variables → New repository variable**：
-
-```text
-Name:  RENEW_ENABLED
-Value: true
-```
-
-定时任务默认关闭。手动运行不受此变量限制。关闭自动续期时将变量改为 `false`。
+定时任务已启用，每天北京时间 09:23 检查。无需设置 `RENEW_ENABLED`，旧变量不再控制此工作流。暂停时到 **Actions → EUserv free renewal → ⋯ → Disable workflow**；恢复时选择 **Enable workflow**。
 
 默认分支 `main` 上的 Python 代码、测试、依赖或工作流更新会自动执行 `dry_run` 只读检查，不会请求 PIN 或提交续期。运行系统固定为 Ubuntu 24.04，以匹配锁定的 Playwright 版本。
 
@@ -73,3 +66,4 @@ python -m unittest discover -s tests -v
 测试覆盖费用拦截、免费套餐与付费升级隔离、精确合同匹配、纯文本/HTML PIN、旧邮件/错误发件人/多 PIN 拒绝、IMAP UID 边界。测试使用虚构邮件和模拟页面，不能代替真实站点验证。
 
 官方参考：[GitHub 定时触发规则](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)、[Google 应用密码](https://support.google.com/mail/answer/185833?hl=zh-Hans)。
+
