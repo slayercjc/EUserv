@@ -231,6 +231,17 @@ def run():
                         .filter(s => /extend_contract|security_password/.test(s));
                 }''')
                 report('续期脚本标识：' + ', '.join(identifiers))
+                for name in ('kc2_customer_contract_details_extend_contract_confirmation_dialog_show',
+                             'kc2_security_password_get_token_receiver',
+                             'kc2_customer_contract_details_extend_contract_setup_confirm_dialog'):
+                    source = page.evaluate('(name) => typeof window[name] === "function" ? window[name].toString() : ""', name)
+                    source = re.sub(r'/\*[\s\S]*?\*/|//[^\n]*', '', source)
+                    def redact_literal(match):
+                        value = match[0][1:-1]
+                        return match[0] if re.fullmatch(r'(?:kc2_[a-zA-Z_]+|success|rs|token|value|callback|subaction|ord_id|type|ident|prefix)', value) else '"_"'
+                    source = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`', redact_literal, source)
+                    source = re.sub(r'\b\d{6,}\b', '0', source)
+                    report('回调结构：' + re.sub(r'\s+', ' ', source)[:5000])
                 current = str(before) if before else 'shutdown phase'
                 report(f'检查通过：找到指定免费原套餐，当前状态 {current}，预期续期至 {expected_end}。未请求 PIN、未提交续期。')
                 return
