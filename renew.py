@@ -215,6 +215,7 @@ def run():
             offer = offer_container(page)
             # Read current actual contract end; the modal only shows a proposed new date.
             before = expiry(page)
+            report('合同当前状态：' + (str(before) if before else 'shutdown phase'))
             proposed = re.search(r'Running time likely from\s+(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})', offer.inner_text())
             if not proposed:
                 raise StopRenewal('无法确认免费续期预期的新结束日期。')
@@ -229,16 +230,23 @@ def run():
             if not re.fullmatch(r'[^\s@]+@[^\s@]+', sender):
                 raise StopRenewal('EUSERV_PIN_SENDER 必须是 PIN 邮件的完整发件地址。')
             with Mailbox(required('GMAIL_ADDRESS'), required('GMAIL_APP_PASSWORD'), sender) as mail:
+                report('阶段：续期邮箱连接成功，建立新邮件检查点。')
                 checkpoint = mail.checkpoint()
                 requested_at = time.time()
                 require_free_offer(offer.inner_text())
+                report('阶段：点击免费套餐 Extend，请求本次 PIN。')
                 unique(control(offer, 'Extend'), '免费套餐 Extend 按钮').click()
+                report('阶段：等待 PIN 输入框。')
                 pin_input = page.get_by_placeholder('Enter PIN', exact=True)
                 pin_input.wait_for(state='visible')
+                report('阶段：PIN 输入框已出现，等待本次邮件。')
                 pin = mail.wait_pin(checkpoint, requested_at)
+                report('阶段：已取得本次新邮件 PIN。')
                 pin_input.fill(pin)
+                report('阶段：提交 PIN，确认免费续期。')
                 unique(control(page, 'Continue'), 'PIN 提交按钮').click()
                 pin_input.wait_for(state='hidden')
+                report('阶段：PIN 窗口已关闭，回读合同日期。')
             # Never resubmit automatically after an uncertain result.
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
