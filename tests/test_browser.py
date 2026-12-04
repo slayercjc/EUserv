@@ -2,7 +2,7 @@ import unittest
 import os
 from playwright.sync_api import sync_playwright
 from renewal_core import StopRenewal
-from renew import offer_container, contract_row, control, expiry, login_controls
+from renew import offer_container, contract_row, control, expiry, login_controls, confirm_extension
 
 
 class PageTests(unittest.TestCase):
@@ -34,6 +34,21 @@ class PageTests(unittest.TestCase):
         password.fill('test-password')
         self.assertEqual(account.input_value(), 'test-account')
         self.assertEqual(button.count(), 1)
+
+    def test_final_confirmation_and_paid_guard(self):
+        markup = '''<div id="kc2_customer_contract_details_extend_contract_confirmation_dialog">
+        <p>Contract ID: 123 vServer VS2-free v2.1 {fee} EUR</p>
+        <button onclick="this.parentElement.style.display='none'">Confirm</button>
+        <button>Cancel</button></div>'''
+        self.page.set_content(markup.format(fee='0.00'))
+        confirm_extension(self.page, '123')
+        self.assertFalse(self.page.get_by_role('button', name='Confirm', exact=True).is_visible())
+        self.page.set_content(markup.format(fee='10.08'))
+        with self.assertRaises(StopRenewal):
+            confirm_extension(self.page, '123')
+        self.page.set_content(markup.format(fee='0.00'))
+        with self.assertRaises(StopRenewal):
+            confirm_extension(self.page, '999')
 
     def test_free_offer_isolated_from_paid_options(self):
         self.page.set_content('''<div><h3>Keep existing contract</h3>

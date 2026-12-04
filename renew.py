@@ -96,6 +96,34 @@ def parse_date(text):
     raise StopRenewal('无法读取合同日期。')
 
 
+def confirm_extension(page, contract):
+    # The security PIN only opens this second confirmation modal.
+    dialog = page.locator('#kc2_customer_contract_details_extend_contract_confirmation_dialog:visible')
+    dialog.wait_for(state='visible')
+    buttons = dialog.get_by_role('button', name=re.compile(
+        r'^(?:Confirm|Confirm contract extension|Extend|Extend contract|Yes)$', re.I)).filter(visible=True)
+    try:
+        buttons.first.wait_for(state='visible', timeout=15000)
+    except Exception:
+        report('最终确认按钮：' + ', '.join(dialog.locator('button,input[type=submit]').evaluate_all(
+            'els => els.map(e => e.innerText || e.value || "")')))
+        raise StopRenewal('PIN 验证已通过，但未识别最终续期确认按钮；未执行最终提交。') from None
+    text = dialog.inner_text()
+    for amount in re.findall(r'([\d.,]+)\s*(?:EUR|€)', text, re.I):
+        if not re.fullmatch(r'0+(?:[.,]0+)?', amount):
+            raise StopRenewal('最终确认包含非零费用，停止续期。')
+    if re.search(r'VS2-(?!free\b)\w+', text, re.I):
+        raise StopRenewal('最终确认出现其他套餐，停止续期。')
+    ids = re.findall(r'Contract\s*(?:ID|no\.?|number|#)?\s*:?\s*(\d+)', text, re.I)
+    if ids and any(value != contract for value in ids):
+        raise StopRenewal('最终确认合同号不匹配。')
+    if dialog.locator('input[type=checkbox]:visible:not(:checked)').count():
+        raise StopRenewal('最终确认包含未处理的勾选项，停止续期。')
+    unique(buttons, '最终免费续期确认按钮').click(no_wait_after=True)
+    report('阶段：已点击最终续期确认，等待服务端结果。')
+    dialog.wait_for(state='hidden')
+
+
 def expiry(page):
     body = page.locator('body').inner_text()
     if re.search(r'\bThe contract is in shutdown phase\.', body):
@@ -223,25 +251,6 @@ def run():
             if expected_end <= date.today():
                 raise StopRenewal('续期预期结束日期不是未来日期。')
             if dry_run:
-                # Only expose code identifiers, never inline values or session URLs.
-                identifiers = page.evaluate('''() => {
-                    const texts = [...document.scripts].map(s => s.textContent);
-                    for (const e of document.querySelectorAll('[onclick]')) texts.push(e.getAttribute('onclick'));
-                    return [...new Set(texts.join('\\n').match(/(?:kc2_)[a-zA-Z_]+/g) || [])]
-                        .filter(s => /extend_contract|security_password/.test(s));
-                }''')
-                report('续期脚本标识：' + ', '.join(identifiers))
-                for name in ('kc2_customer_contract_details_extend_contract_confirmation_dialog_show',
-                             'kc2_security_password_get_token_receiver',
-                             'kc2_customer_contract_details_extend_contract_setup_confirm_dialog'):
-                    source = page.evaluate('(name) => typeof window[name] === "function" ? window[name].toString() : ""', name)
-                    source = re.sub(r'/\*[\s\S]*?\*/|//[^\n]*', '', source)
-                    def redact_literal(match):
-                        value = match[0][1:-1]
-                        return match[0] if re.fullmatch(r'(?:kc2_[a-zA-Z_]+|success|rs|token|value|callback|subaction|ord_id|type|ident|prefix)', value) else '"_"'
-                    source = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`', redact_literal, source)
-                    source = re.sub(r'\b\d{6,}\b', '0', source)
-                    report('回调结构：' + re.sub(r'\s+', ' ', source)[:5000])
                 current = str(before) if before else 'shutdown phase'
                 report(f'检查通过：找到指定免费原套餐，当前状态 {current}，预期续期至 {expected_end}。未请求 PIN、未提交续期。')
                 return
@@ -265,7 +274,8 @@ def run():
                 report('阶段：提交 PIN，确认免费续期。')
                 unique(control(page, 'Continue'), 'PIN 提交按钮').click()
                 pin_input.wait_for(state='hidden')
-                report('阶段：PIN 窗口已关闭，回读合同日期。')
+                report('阶段：PIN 窗口已关闭，等待最终续期确认。')
+                confirm_extension(page, contract)
             # Never resubmit automatically after an uncertain result.
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
