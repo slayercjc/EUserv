@@ -223,6 +223,14 @@ def run():
             if expected_end <= date.today():
                 raise StopRenewal('续期预期结束日期不是未来日期。')
             if dry_run:
+                # Only expose code identifiers, never inline values or session URLs.
+                identifiers = page.evaluate('''() => {
+                    const texts = [...document.scripts].map(s => s.textContent);
+                    for (const e of document.querySelectorAll('[onclick]')) texts.push(e.getAttribute('onclick'));
+                    return [...new Set(texts.join('\\n').match(/(?:kc2_)[a-zA-Z_]+/g) || [])]
+                        .filter(s => /extend_contract|security_password/.test(s));
+                }''')
+                report('续期脚本标识：' + ', '.join(identifiers))
                 current = str(before) if before else 'shutdown phase'
                 report(f'检查通过：找到指定免费原套餐，当前状态 {current}，预期续期至 {expected_end}。未请求 PIN、未提交续期。')
                 return
