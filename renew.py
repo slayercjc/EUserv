@@ -135,8 +135,12 @@ def expiry(page):
     cells = page.locator('td,th').filter(has_text=labels)
     if cells.count() == 1:
         return parse_date(cells.locator('xpath=ancestor::tr[1]').inner_text())
-    terms = page.locator('tr').filter(has_text=re.compile(r'Contract term\s*:', re.I))
-    texts = [row.inner_text() for row in terms.all()]
+    terms = page.locator('tr:visible').filter(has_text=re.compile(r'Contract term(?: extension)?\s*:', re.I))
+    texts = [row.inner_text() for row in terms.all() if row.locator(':scope > td, :scope > th').first.inner_text().strip().lower().rstrip(':') in ('contract term', 'contract term extension')]
+    for row_text in texts:
+        # Restrict diagnostics to contract vocabulary and dates.
+        words = re.findall(r'\b(?:contract|term|extension|current|ends?|expires?|expiry|date|from|to|until|on|at|running|time|possible|valid|period|extended|will|be|can|automatic|renewal|shutdown|phase|month|days?|last|next|cancelled|terminated|\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})\b', row_text, re.I)
+        report('合同日期字段 ' + ' '.join(words[:35]))
     if texts:
         text = min(texts, key=len)
         dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\.\d{2}\.\d{4}\b', text)
