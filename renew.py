@@ -207,8 +207,11 @@ def run():
             login_button.click(no_wait_after=True)
             report('阶段：等待登录结果。')
             try:
-                control(page, 'Contracts').wait_for(state='visible')
+                challenge = page.locator('input[name="captcha_code"]:visible')
+                control(page, 'Contracts').or_(challenge).first.wait_for(state='visible')
             except BrowserTimeout:
+                pass
+            if not control(page, 'Contracts').is_visible():
                 body = page.locator('body').inner_text()
                 if re.search(r'finish the login process.*captcha|solve the following captcha', body, re.I | re.S):
                     from captcha_solver import solve_login_captcha
@@ -221,6 +224,7 @@ def run():
                             raise StopRenewal('网站明确拒绝图形验证码答案；未执行续期。') from None
                         raise StopRenewal('一次图形验证码识别未完成登录；本次不再重试，未执行续期。') from None
                     report('阶段：图形验证码通过，已登录。')
+                    body = page.locator('body').inner_text()
                 if re.search(r'authenticator app|two.factor|two.step', body, re.I):
                     raise StopRenewal('EUserv 登录要求身份验证器二次验证；这不是续期邮件 PIN，当前未配置。') from None
                 if re.search(r'incorrect|invalid password|login failed|wrong password', body, re.I):

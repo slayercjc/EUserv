@@ -9,6 +9,10 @@ from renewal_core import StopRenewal, report
 
 def captcha_answer(text):
     value = text.strip()
+    # OCR may insert whitespace between glyphs. Do not repair missing characters.
+    if re.fullmatch(r'[A-Za-z0-9](?:\s*[A-Za-z0-9]){5}', value) and not re.fullmatch(
+            r'\d{1,3}\s+[xX]\s+\d{1,3}', value):
+        return ''.join(value.split())
     if re.fullmatch(r'[A-Za-z0-9]{6}', value):
         return value
     return arithmetic_answer(value)
@@ -53,6 +57,10 @@ def solve_login_captcha(page):
     if image.count() != 1 or field.count() != 1:
         raise StopRenewal('验证码图片或 captcha_code 输入框结构不匹配；未提交。')
     # Screenshot only this image. Fetching its URL again could generate a different challenge.
+    try:
+        image.evaluate('img => img.decode()', timeout=10000)
+    except Exception:
+        raise StopRenewal('登录验证码图片加载失败，未提交验证码。') from None
     image_bytes = image.screenshot()
     if os.environ.get('CAPTCHA_DIAGNOSTIC') == 'true':
         Path('captcha-diagnostic.png').write_bytes(image_bytes)

@@ -4,6 +4,12 @@ from renewal_core import StopRenewal
 
 
 class ArithmeticTests(unittest.TestCase):
+    def test_spacing_preserves_case_and_rejects_disagreement(self):
+        self.assertEqual(consensus_answer(['Abc 123', 'Abc123']), 'Abc123')
+        self.assertEqual(captcha_answer('123 x 45'), '5535')
+        with self.assertRaises(StopRenewal):
+            consensus_answer(['Abc 123', 'abc123'])
+
     def test_consensus_requires_repeated_unique_winner(self):
         self.assertEqual(consensus_answer(['abc', 'Abc123', 'Abc123', 'Def456']), 'Abc123')
         for results in ([], ['Abc123'], ['Abc123', 'Abc123', 'Def456', 'Def456']):
