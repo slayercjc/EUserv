@@ -54,6 +54,12 @@ def solve_login_captcha(page):
     import ddddocr
     image = page.locator('img[src*="securimage_show.php"]:visible')
     field = page.locator('input[name="captcha_code"]:visible')
+    # The input may appear before the image has a rendered size.
+    try:
+        image.first.wait_for(state='visible', timeout=15000)
+        field.first.wait_for(state='visible', timeout=15000)
+    except Exception:
+        raise StopRenewal('登录验证控件加载超时，未提交验证码。') from None
     if image.count() != 1 or field.count() != 1:
         raise StopRenewal('验证码图片或 captcha_code 输入框结构不匹配；未提交。')
     # Screenshot only this image. Fetching its URL again could generate a different challenge.
