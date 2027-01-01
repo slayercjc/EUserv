@@ -102,3 +102,15 @@ class PageTests(unittest.TestCase):
         tab.onclick=()=>document.getElementById('contracts').style.display='table';
         document.getElementById('tabs').appendChild(tab); }, 200);</script>''')
         self.assertEqual(control(contract_row(self.page, '123'), 'Extend contract').count(), 1)
+
+    def test_active_extension_row_and_proposed_date(self):
+        self.page.set_content('''<table>
+        <tr><td>Contract term:</td><td>1 month(s)</td></tr>
+        <tr><td>Contract term extension:</td><td>The contract<br>ends on
+        <b>2027-01-04</b> and can be extended.</td></tr></table>
+        <div>Running time likely from 2027-01-04 to 2027-02-04</div>''')
+        self.assertEqual(str(expiry(self.page)), '2027-01-04')
+        self.page.set_content('''<table><tr><td>Contract term extension:</td>
+        <td>Contract extension possible from 2026-12-24</td></tr></table>''')
+        with self.assertRaises(StopRenewal):
+            expiry(self.page)

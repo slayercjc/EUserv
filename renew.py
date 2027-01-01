@@ -135,19 +135,23 @@ def expiry(page):
     cells = page.locator('td,th').filter(has_text=labels)
     if cells.count() == 1:
         return parse_date(cells.locator('xpath=ancestor::tr[1]').inner_text())
-    terms = page.locator('tr:visible').filter(has_text=re.compile(r'Contract term(?: extension)?\s*:', re.I))
-    texts = [row.inner_text() for row in terms.all() if row.locator(':scope > td, :scope > th').first.inner_text().strip().lower().rstrip(':') in ('contract term', 'contract term extension')]
-    for row_text in texts:
-        # Restrict diagnostics to contract vocabulary and dates.
-        words = re.findall(r'\b(?:contract|term|extension|current|ends?|expires?|expiry|date|from|to|until|on|at|running|time|possible|valid|period|extended|will|be|can|automatic|renewal|shutdown|phase|month|days?|last|next|cancelled|terminated|\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})\b', row_text, re.I)
-        report('合同日期字段 ' + ' '.join(words[:35]))
-    if texts:
-        text = min(texts, key=len)
-        dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\.\d{2}\.\d{4}\b', text)
-        if len(dates) == 1:
-            return parse_date(dates[0])
-        if not dates and re.search(r'(?:currently|contract).*shutdown phase', text, re.I):
+    # Read each labelled row separately. The short term row can be just "1 month".
+    labels = re.compile(r'^\s*Contract\s+term(?:\s+extension)?\s*:?\s*$', re.I)
+    ends = set()
+    for cell in page.locator('td:visible,th:visible').filter(has_text=labels).all():
+        row = cell.locator('xpath=ancestor::tr[1]')
+        text = ' '.join(row.inner_text().split())
+        if re.search(r'(?:currently|contract).*shutdown phase', text, re.I):
             return None
+        dates = re.findall(r'\b\d{4}-\d{2}-\d{2}\b|\b\d{2}\.\d{2}\.\d{4}\b', text)
+        if len(dates) != 1:
+            continue
+        if 'extension' in cell.inner_text().lower() and not re.search(
+                r'\b(?:ends?|expires?|valid until)\b', text, re.I):
+            continue
+        ends.add(parse_date(dates[0]))
+    if len(ends) == 1:
+        return ends.pop()
     raise StopRenewal('无法从 Contract term 确认当前到期日或 shutdown 状态。')
 
 def run():
@@ -252,6 +256,8 @@ def run():
             if not proposed:
                 raise StopRenewal('无法确认免费续期预期的新结束日期。')
             expected_end = parse_date(proposed[2])
+            if before and expected_end <= before:
+                raise StopRenewal('预期续期日期未延长，停止提交。')
             if expected_end <= date.today():
                 raise StopRenewal('续期预期结束日期不是未来日期。')
             if dry_run:
